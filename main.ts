@@ -1,52 +1,53 @@
-// Houseplant complaint entry writer.
-// Primary target is the harness path /output/entry.txt. For local checks
-// outside the sandbox, set ENTRY_OUTPUT_PATH to redirect the write; if the
-// primary directory cannot be created, the program falls back to
-// ./output/entry.txt under the current working directory.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const COMPLAINT_LINE = "You water me for guests. I thirst in private.";
+// The single complaint line this entry submits. Kept verbatim, lowercase
+// and all, because the voice of the piece lives in that flat delivery.
+const complaint =
+  "day seven: i drank the condensation off my own pot. there was none. exactly.";
 
-function pickTarget(): string {
-  const override = process.env.ENTRY_OUTPUT_PATH;
-  if (override !== undefined && override.trim().length > 0) {
-    return override;
+// Output contract: the harness reads /output/entry.txt. For local checks
+// the destination can be redirected with ENTRY_OUTPUT_DIR; if /output
+// cannot be created (plain dev machine), fall back to an output folder
+// next to this file so the result is still easy to inspect.
+function pickTargetFile(): string {
+  const override = process.env.ENTRY_OUTPUT_DIR;
+  if (override) {
+    mkdirSync(override, { recursive: true });
+    return join(override, "entry.txt");
   }
-  return "/output/entry.txt";
-}
-
-function emitTo(targetPath: string): void {
-  mkdirSync(dirname(targetPath), { recursive: true });
-  writeFileSync(targetPath, COMPLAINT_LINE, "utf8");
-}
-
-function guardLine(candidate: string): void {
-  const trimmed = candidate.trim();
-  if (trimmed.length === 0) {
-    throw new Error("entry line must not be blank");
-  }
-  if (candidate.length > 140) {
-    throw new Error("entry line exceeds the character ceiling");
-  }
-  if (candidate.includes("\n") || candidate.includes("\r")) {
-    throw new Error("entry line must stay on a single line");
-  }
-  const tally = trimmed.split(/\s+/).length;
-  if (tally > 20) {
-    throw new Error("entry line exceeds the word ceiling");
-  }
-}
-
-function run(): void {
-  guardLine(COMPLAINT_LINE);
-  const primary = pickTarget();
   try {
-    emitTo(primary);
+    mkdirSync("/output", { recursive: true });
+    return "/output/entry.txt";
   } catch {
-    const fallback = join(process.cwd(), "output", "entry.txt");
-    emitTo(fallback);
+    const here = dirname(fileURLToPath(import.meta.url));
+    const localDir = join(here, "output");
+    mkdirSync(localDir, { recursive: true });
+    return join(localDir, "entry.txt");
   }
 }
 
-run();
+// Guard the gates before anything touches disk: the entry must stay a
+// single non-empty line within the character and word ceilings. Failing
+// loudly here beats silently shipping a line the judge would reject.
+function assertWithinLimits(line: string): void {
+  if (line.trim().length === 0) {
+    throw new Error("entry must not be blank");
+  }
+  if (line.includes("\n") || line.includes("\r")) {
+    throw new Error("entry must be exactly one line");
+  }
+  const charCount = [...line].length;
+  if (charCount < 1 || charCount > 140) {
+    throw new Error(`entry length ${charCount} is outside 1-140 characters`);
+  }
+  const wordCount = line.trim().split(/\s+/).length;
+  if (wordCount > 20) {
+    throw new Error(`entry has ${wordCount} words, over the 20-word ceiling`);
+  }
+}
+
+assertWithinLimits(complaint);
+const target = pickTargetFile();
+writeFileSync(target, complaint, "utf8");
