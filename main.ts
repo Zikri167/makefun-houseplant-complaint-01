@@ -2,16 +2,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The single complaint line this entry submits. Kept verbatim, lowercase
-// and all, because the voice of the piece lives in that flat delivery.
+// The complaint this entry sends. One dry accusation: bought as decor,
+// then outlived by the furniture. The last word does the damage.
 const complaint =
-  "day seven: i drank the condensation off my own pot. there was none. exactly.";
+  "You bought me for the shelf aesthetic. The shelf is thriving.";
 
-// Output contract: the harness reads /output/entry.txt. For local checks
-// the destination can be redirected with ENTRY_OUTPUT_DIR; if /output
-// cannot be created (plain dev machine), fall back to an output folder
-// next to this file so the result is still easy to inspect.
-function pickTargetFile(): string {
+// The harness reads /output/entry.txt. ENTRY_OUTPUT_DIR redirects the
+// target for local runs; if /output cannot be created (a plain dev
+// machine), fall back to an output folder beside this file.
+function resolveTarget(): string {
   const override = process.env.ENTRY_OUTPUT_DIR;
   if (override) {
     mkdirSync(override, { recursive: true });
@@ -28,26 +27,30 @@ function pickTargetFile(): string {
   }
 }
 
-// Guard the gates before anything touches disk: the entry must stay a
-// single non-empty line within the character and word ceilings. Failing
-// loudly here beats silently shipping a line the judge would reject.
-function assertWithinLimits(line: string): void {
+// Hold the entry to the competition's gates before writing anything:
+// one non-empty line, 1-140 characters, at most 20 words. Crashing
+// here is better than shipping a line the gate would refuse.
+function enforceLimits(line: string): void {
   if (line.trim().length === 0) {
     throw new Error("entry must not be blank");
+  }
+  // The judge reads the file byte for byte, so padding would change
+  // the text that gets scored. Refuse it instead of trimming quietly.
+  if (line !== line.trim()) {
+    throw new Error("entry must not carry leading or trailing whitespace");
   }
   if (line.includes("\n") || line.includes("\r")) {
     throw new Error("entry must be exactly one line");
   }
-  const charCount = [...line].length;
-  if (charCount < 1 || charCount > 140) {
-    throw new Error(`entry length ${charCount} is outside 1-140 characters`);
+  const chars = [...line].length;
+  if (chars < 1 || chars > 140) {
+    throw new Error(`entry length ${chars} is outside 1-140 characters`);
   }
-  const wordCount = line.trim().split(/\s+/).length;
-  if (wordCount > 20) {
-    throw new Error(`entry has ${wordCount} words, over the 20-word ceiling`);
+  const words = line.trim().split(/\s+/).length;
+  if (words > 20) {
+    throw new Error(`entry has ${words} words, over the 20-word ceiling`);
   }
 }
 
-assertWithinLimits(complaint);
-const target = pickTargetFile();
-writeFileSync(target, complaint, "utf8");
+enforceLimits(complaint);
+writeFileSync(resolveTarget(), complaint, "utf8");
